@@ -13,9 +13,9 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/python-3.11+-blue?logo=python&logoColor=white" />
-  <img src="https://img.shields.io/badge/FastAPI-0.110+-009688?logo=fastapi&logoColor=white" />
-  <img src="https://img.shields.io/badge/LLMs-Multi--Model-blueviolet" />
-  <img src="https://img.shields.io/badge/agents-10-orange" />
+  <img src="https://img.shields.io/badge/LLM-Anthropic%20Claude-blueviolet" />
+  <img src="https://img.shields.io/badge/agents-3%20of%2010%20implemented-orange" />
+  <img src="https://img.shields.io/badge/tests-29%20passing-brightgreen" />
   <img src="https://img.shields.io/badge/license-MIT-green" />
   <img src="https://img.shields.io/badge/status-active%20development-yellow" />
 </p>
@@ -30,7 +30,7 @@ Committees notice. Applications get rejected not because candidates lack merit, 
 
 **ScholarForge takes a fundamentally different approach.**
 
-Instead of generating text from a template, it operates as a **10-agent orchestration pipeline** that:
+Instead of generating text from a template, it is designed as a **10-agent orchestration pipeline** that:
 
 - Ingests the applicant's full academic and professional narrative
 - Reverse-engineers the scholarship's evaluation rubric
@@ -41,6 +41,23 @@ Instead of generating text from a template, it operates as a **10-agent orchestr
 - Detects and eliminates clichés at the semantic level
 
 The result: documents that are structurally sound, evidence-backed, and difficult to dismiss.
+
+---
+
+## Current Status
+
+ScholarForge is in active development. The input side of the pipeline (the first three agents) is implemented and tested. The generation and validation layers described below are designed but not yet built.
+
+| Component | What it does today | Status |
+|-----------|--------------------|--------|
+| `BaseAgent` | `execute()` wrapper with retries (exponential backoff), timing and logging | ✅ Implemented |
+| Profile Ingestion Agent | Free-text CV or narrative → `ApplicantProfile`, extracted through Anthropic tool use | ✅ Implemented · 8 tests |
+| Scholarship Analysis Agent | Scholarship posting URL or pasted text (pages fetched with httpx, cleaned with BeautifulSoup) → `ScholarshipRubric` with eligibility requirements and evaluation criteria | ✅ Implemented · 12 tests |
+| Narrative Selection Agent | Profile + rubric → `NarrativePlan`: a dominant frame and its rationale, evidence aligned to each criterion, rejected elements with reasons, document guidance | ✅ Implemented · 7 tests |
+| Pipeline hand-offs | The real agents chained with only the API client mocked: Profile Ingestion and Scholarship Analysis outputs feed Narrative Selection through typed contracts | ✅ 2 integration tests |
+| Agents 4–10, orchestrator, API, frontend, multi-provider routing | See the design below | 📋 Planned |
+
+All 18 schemas reject unexpected fields (`extra="forbid"`), so malformed model output fails loudly instead of passing silently. The 29 tests mock the Anthropic API and run without a key. A first live end-to-end run of the three agents is the next milestone.
 
 ---
 
@@ -94,30 +111,32 @@ The result: documents that are structurally sound, evidence-backed, and difficul
 └─────────────────────────────────────────────────────────────────┘
 ```
 
+> The diagram shows the target design. Implemented today: Profile Ingestion, Scholarship Analysis and Narrative Selection (see [Current Status](#current-status)).
+
 ---
 
 ## Agents
 
-ScholarForge uses **10 specialized agents**, each with a single responsibility. No agent generates final output alone — every document passes through ingestion, selection, generation, and validation before it reaches the applicant.
+ScholarForge is designed around **10 specialized agents**, each with a single responsibility. No agent is meant to generate final output alone — every document will pass through ingestion, selection, generation, and validation before it reaches the applicant.
 
-| # | Agent | Role | Input | Output |
-|---|-------|------|-------|--------|
-| 1 | **Profile Ingestion** | Extracts structured facts from raw applicant narrative | Free-text story (any length) | `profile.json` — achievements, dates, metrics, arcs |
-| 2 | **Scholarship Analysis** | Reverse-engineers evaluation criteria from posting | Scholarship URL or text | `rubric.json` — stated + implied criteria, weights |
-| 3 | **Narrative Selection** | Chooses which story elements serve this application | `profile.json` + `rubric.json` | `selected.json` + `rejected.json` with reasoning |
-| 4 | **Document Generators** | Writes against rubric using selected narrative | `selected.json` + `rubric.json` | Draft documents (ML, CV, RP, Emails) |
-| 5 | **Evidence Auditor** | Verifies every claim traces to source profile | Generated document + `profile.json` | Flagged unsubstantiated claims |
-| 6 | **Cliché Detector** | Identifies template language and overused phrases | Generated document | Cliché report with alternatives |
-| 7 | **Cultural Register Adapter** | Adjusts tone for institutional/regional norms | Document + target region | Region-adapted document |
-| 8 | **Coherence Validator** | Ensures cross-document consistency | All generated documents | Contradiction report |
-| 9 | **Skeptical Reviewer** | Simulates hostile committee member | Final documents | Weakness analysis + rejection risks |
-| 10 | **Cost Orchestrator** | Routes tasks to optimal model by complexity | All pipeline tasks | Execution log with cost tracking |
-
-> Full agent specifications: [`docs/AGENTS.md`](docs/AGENTS.md)
+| # | Agent | Role | Input | Output | Status |
+|---|-------|------|-------|--------|--------|
+| 1 | **Profile Ingestion** | Extracts structured facts from raw applicant narrative | Free-text CV or narrative | `ApplicantProfile` — education, experience, skills, projects, awards | ✅ Implemented |
+| 2 | **Scholarship Analysis** | Reverse-engineers evaluation criteria from posting | Scholarship URL or text | `ScholarshipRubric` — eligibility, evaluation criteria (weights where stated), key themes, red flags | ✅ Implemented |
+| 3 | **Narrative Selection** | Chooses which story elements serve this application | `ApplicantProfile` + `ScholarshipRubric` | `NarrativePlan` — aligned evidence, rejected elements with reasons | ✅ Implemented |
+| 4 | **Document Generators** | Writes against rubric using selected narrative | `NarrativePlan` + `ScholarshipRubric` | Draft documents (ML, CV, RP, Emails) | 📋 Planned |
+| 5 | **Evidence Auditor** | Verifies every claim traces to source profile | Generated document + `ApplicantProfile` | Flagged unsubstantiated claims | 📋 Planned |
+| 6 | **Cliché Detector** | Identifies template language and overused phrases | Generated document | Cliché report with alternatives | 📋 Planned |
+| 7 | **Cultural Register Adapter** | Adjusts tone for institutional/regional norms | Document + target region | Region-adapted document | 📋 Planned |
+| 8 | **Coherence Validator** | Ensures cross-document consistency | All generated documents | Contradiction report | 📋 Planned |
+| 9 | **Skeptical Reviewer** | Simulates hostile committee member | Final documents | Weakness analysis + rejection risks | 📋 Planned |
+| 10 | **Cost Orchestrator** | Routes tasks to optimal model by complexity | All pipeline tasks | Execution log with cost tracking | 📋 Planned |
 
 ---
 
-## What It Generates
+## What It Will Generate
+
+> Planned: these outputs depend on the generation and validation agents (4–10), which are designed but not yet built.
 
 ### Motivation Letter
 - Structured against the scholarship's actual rubric, not a generic template
@@ -157,9 +176,9 @@ ScholarForge uses **10 specialized agents**, each with a single responsibility. 
 
 ## What Makes This Different
 
-Most "AI application tools" are single-prompt wrappers. ScholarForge is architecturally different:
+Most "AI application tools" are single-prompt wrappers. ScholarForge is architecturally different. The table compares the full design; rubric extraction and narrative selection are implemented today, and the remaining rows depend on planned agents.
 
-| Capability | Generic Tools | ScholarForge |
+| Capability | Generic Tools | ScholarForge (design) |
 |-----------|--------------|--------------|
 | Generation method | Single prompt → output | 10-agent pipeline with validation |
 | Rubric awareness | None — uses templates | Reverse-engineers criteria from posting |
@@ -176,21 +195,51 @@ Most "AI application tools" are single-prompt wrappers. ScholarForge is architec
 
 ## Tech Stack
 
-| Layer | Technology | Rationale |
-|-------|-----------|-----------|
-| **Runtime** | Python 3.11+ | Industry standard for AI/ML pipelines |
-| **API Framework** | FastAPI | Async-native, auto-documented, type-safe |
-| **LLM Providers** | Anthropic Claude · OpenAI · Google Gemini | Multi-model orchestration — not locked to one vendor |
-| **Vector Store** | ChromaDB | Local-first semantic search for cliché detection |
-| **Frontend** | React + Tailwind CSS | Minimal UI for demo and interaction |
-| **Database** | SQLite (MVP) → PostgreSQL | Local-first, zero-config for development |
-| **Document Output** | LaTeX · python-docx · ReportLab | Multi-format generation from single source |
-| **Logging** | Structured JSON | Full pipeline observability |
-| **Deployment** | Railway / Render | Demo-ready with public URLs |
+| Layer | Technology | Rationale | Status |
+|-------|-----------|-----------|--------|
+| **Runtime** | Python 3.11+ | Industry standard for AI/ML pipelines | ✅ In use |
+| **LLM Provider** | Anthropic Claude (tool use) | Structured extraction without free-text JSON parsing | ✅ In use |
+| **Data Contracts** | Pydantic v2 | Typed, strict hand-offs between agents | ✅ In use |
+| **Web Input** | httpx · BeautifulSoup | Fetch scholarship pages and reduce them to text | ✅ In use |
+| **Testing** | pytest · unittest.mock | Fast, deterministic tests without API calls | ✅ In use |
+| **Logging** | Python logging (per-agent timing and retries) → structured JSON | Full pipeline observability | 🟡 Partial |
+| **Additional LLM Providers** | OpenAI · Google Gemini | Multi-model orchestration — not locked to one vendor | 📋 Planned |
+| **API Framework** | FastAPI | Async-native, auto-documented, type-safe | 📋 Planned |
+| **Vector Store** | ChromaDB | Local-first semantic search for cliché detection | 📋 Planned |
+| **Frontend** | React + Tailwind CSS | Minimal UI for demo and interaction | 📋 Planned |
+| **Database** | SQLite (MVP) → PostgreSQL | Local-first, zero-config for development | 📋 Planned |
+| **Document Output** | LaTeX · python-docx · ReportLab | Multi-format generation from single source | 📋 Planned |
+| **Deployment** | Railway / Render | Demo-ready with public URLs | 📋 Planned |
 
 ---
 
 ## Project Structure
+
+Current repository:
+
+```
+Scholar-Forge/
+├── README.md
+├── LICENSE
+├── requirements.txt
+├── CLAUDE.md                              # Project context for Claude Code sessions
+├── src/
+│   ├── agents/
+│   │   ├── base_agent.py                  # execute(): retries, timing, logging
+│   │   ├── profile_ingestion_agent.py
+│   │   ├── scholarship_analysis_agent.py
+│   │   └── narrative_selection_agent.py
+│   └── pipeline/
+│       └── schemas.py                     # Pydantic contracts between agents
+└── tests/
+    ├── test_profile_ingestion_agent.py    # 8 tests
+    ├── test_scholarship_analysis_agent.py # 12 tests
+    ├── test_narrative_selection_agent.py  # 7 tests
+    └── test_pipeline_integration.py       # 2 tests
+```
+
+<details>
+<summary><strong>Target structure (planned)</strong></summary>
 
 ```
 scholarforge/
@@ -294,33 +343,49 @@ scholarforge/
     └── scholarforge-banner.png
 ```
 
+</details>
+
 ---
 
 ## Quick Start
 
 ```bash
 # Clone
-git clone https://github.com/basilfarra/scholarforge.git
-cd scholarforge
+git clone https://github.com/basilfarra/Scholar-Forge.git
+cd Scholar-Forge
 
-# Environment
-cp .env.example .env
-# Add your API keys: ANTHROPIC_API_KEY, OPENAI_API_KEY (optional)
+# Environment (Python 3.11+)
+python -m venv .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
 
 # Install
-pip install -e .
+pip install -r requirements.txt
 
-# Run
-uvicorn src.main:app --reload
+# Test: fully mocked, no API key needed
+python -m pytest tests/ -v
+```
 
-# Open
-# API docs: http://localhost:8000/docs
-# Frontend: http://localhost:3000
+Running the three implemented agents needs an Anthropic API key in `ANTHROPIC_API_KEY`:
+
+```python
+from src.agents.profile_ingestion_agent import ProfileIngestionAgent
+from src.agents.scholarship_analysis_agent import ScholarshipAnalysisAgent
+from src.agents.narrative_selection_agent import NarrativeSelectionAgent
+
+with open("cv.txt", encoding="utf-8") as f:
+    profile = ProfileIngestionAgent().execute(f.read())
+
+rubric = ScholarshipAnalysisAgent().execute("https://example.org/scholarship-call")  # or the posting text
+plan = NarrativeSelectionAgent().execute(profile, rubric)
+
+print(plan.model_dump_json(indent=2))
 ```
 
 ---
 
-## API Overview
+## Planned API
+
+> Not implemented yet. The endpoints below describe the target service.
 
 ```http
 POST /api/v1/profile/ingest
@@ -360,6 +425,8 @@ POST /api/v1/review/coherence
 
 ## Design Principles
 
+These principles drive the design. Principle 3 is implemented in the Narrative Selection Agent, and the rubric extraction behind principle 1 is in place; principles 2, 4, 5 and 6 depend on planned agents (Evidence Auditor, Cost Orchestrator, Skeptical Reviewer, Cultural Register Adapter).
+
 **1. Rubric-first, not template-first.**
 Every document is generated against the scholarship's extracted evaluation criteria. No templates. No "fill in the blanks."
 
@@ -383,7 +450,7 @@ A motivation letter for a German DAAD scholarship and a British Chevening schola
 ## Roadmap
 
 - [x] Project architecture and documentation
-- [ ] Phase 1: Core agents (Profile Ingestion, Scholarship Analysis, Narrative Selection)
+- [x] Phase 1: Core agents (Profile Ingestion, Scholarship Analysis, Narrative Selection): implemented, with unit and integration tests on a mocked API; first live end-to-end run pending
 - [ ] Phase 2: Generation agents (Motivation Letter, Academic CV)
 - [ ] Phase 3: Validation layer (Evidence Auditor, Cliché Detector, Skeptical Reviewer)
 - [ ] Phase 4: Extended generators (Research Proposal, Academic Email)
@@ -400,7 +467,7 @@ A motivation letter for a German DAAD scholarship and a British Chevening schola
 
 This project exists because I've done this work manually.
 
-Over the past several months, I supported 33+ students with competitive scholarship applications — building research proposals, motivation letters, and academic CVs by orchestrating multiple LLMs (Claude, ChatGPT, Grok) in parallel, comparing outputs, catching hallucinations, and iterating until the result could survive committee scrutiny.
+I have supported 46+ applicants with competitive scholarship applications — building research proposals, motivation letters, and academic CVs by orchestrating multiple LLMs (Claude, ChatGPT, Grok) in parallel, comparing outputs, catching hallucinations, and iterating until the result could survive committee scrutiny.
 
 That process taught me two things:
 1. The orchestration patterns matter more than the model choice.
@@ -411,8 +478,6 @@ ScholarForge encodes that experience into software.
 ---
 
 ## Contributing
-
-See [`CONTRIBUTING.md`](CONTRIBUTING.md) for guidelines.
 
 This project is in active development. Issues, suggestions, and pull requests are welcome — especially from anyone who has served on scholarship selection committees or has domain expertise in academic admissions.
 
