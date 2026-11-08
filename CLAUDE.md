@@ -9,7 +9,7 @@ contract to the next — not a single prompt doing everything.
 
 ```bash
 # Install
-pip install anthropic pydantic pytest structlog httpx beautifulsoup4
+pip install -r requirements.txt
 
 # Test — fully mocked, no API key needed
 python -m pytest tests/ -v
@@ -24,14 +24,17 @@ src/
 ├── agents/                       # one file per agent, all inherit BaseAgent
 │   ├── base_agent.py             # retry, telemetry, execute() wrapper
 │   ├── profile_ingestion_agent.py
-│   └── scholarship_analysis_agent.py
+│   ├── scholarship_analysis_agent.py
+│   └── narrative_selection_agent.py
 └── pipeline/
     └── schemas.py                # all inter-agent Pydantic contracts
-tests/                            # one file per agent, mocked with unittest.mock
+tests/                            # one file per agent, mocked with unittest.mock,
+                                  # plus test_pipeline_integration.py (real chain, API mocked)
+requirements.txt                  # runtime + test dependencies
 ```
 
 ## Status
-- ✅ `ProfileIngestionAgent`, `ScholarshipAnalysisAgent`, `NarrativeSelectionAgent` — built, tested (27 tests passing)
+- ✅ `ProfileIngestionAgent`, `ScholarshipAnalysisAgent`, `NarrativeSelectionAgent` — built, tested (29 tests passing: 27 unit + 2 integration)
 - 📋 Agents 4–10 — designed, not started
 
 ## Architecture rules
