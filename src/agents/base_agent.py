@@ -80,7 +80,8 @@ class BaseAgent(ABC):
                     }
                 )
                 return result
-
+            except ValueError:
+                raise  # bad input: trying again cannot help
             except Exception as exc:
                 last_error = exc
                 self.logger.warning(
