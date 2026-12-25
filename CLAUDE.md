@@ -43,7 +43,7 @@ requirements.txt                  # runtime + test dependencies
 ## Status
 - ✅ `ProfileIngestionAgent`, `ScholarshipAnalysisAgent`, `NarrativeSelectionAgent` — built, tested
 - ✅ Evidence check — built, tested. Never run on live model output yet
-- ✅ 56 tests passing: 53 unit + 3 integration
+- ✅ 58 tests passing: 55 unit + 3 integration
 - 📋 Agents 4–10 — designed, not started
 
 ## Architecture rules

@@ -50,7 +50,7 @@ ScholarForge is in active development. The input side of the pipeline (the first
 
 | Component | What it does today | Status |
 |-----------|--------------------|--------|
-| `BaseAgent` | `execute()` wrapper with retries (exponential backoff), timing and logging | ✅ Implemented |
+| `BaseAgent` | `execute()` wrapper with retries (exponential backoff; invalid input is not retried), timing and logging | ✅ Implemented · 2 tests |
 | Profile Ingestion Agent | Free-text CV or narrative → `ApplicantProfile`, extracted through Anthropic tool use | ✅ Implemented · 8 tests |
 | Scholarship Analysis Agent | Scholarship posting URL or pasted text (pages fetched with httpx, cleaned with BeautifulSoup) → `ScholarshipRubric` with eligibility requirements and evaluation criteria | ✅ Implemented · 12 tests |
 | Narrative Selection Agent | Profile + rubric (+ CV text) → `NarrativePlan`: a dominant frame and its rationale, evidence aligned to each criterion with a quotation from the CV, criteria without evidence, rejected elements with reasons, document guidance | ✅ Implemented · 11 tests |
@@ -58,7 +58,7 @@ ScholarForge is in active development. The input side of the pipeline (the first
 | Pipeline hand-offs | The real agents chained with only the API client mocked: Profile Ingestion and Scholarship Analysis outputs feed Narrative Selection through typed contracts, and its plan feeds the evidence check | ✅ 3 integration tests |
 | Agents 4–10, orchestrator, API, frontend, multi-provider routing | See the design below | 📋 Planned |
 
-All 21 schemas reject unexpected fields (`extra="forbid"`), so malformed model output fails loudly instead of passing silently. The 56 tests mock the Anthropic API, need no key and run automatically on every change. A first live end-to-end run of the three agents is the next milestone.
+All 21 schemas reject unexpected fields (`extra="forbid"`), so malformed model output fails loudly instead of passing silently. The 58 tests mock the Anthropic API, need no key and run automatically on every change. A first live end-to-end run of the three agents is the next milestone.
 
 ---
 
@@ -282,6 +282,7 @@ Scholar-Forge/
 │       ├── schemas.py                     # Pydantic contracts between agents
 │       └── evidence_check.py              # Quotations and missing criteria, no model call
 └── tests/
+    ├── test_base_agent.py                 # 2 tests
     ├── test_profile_ingestion_agent.py    # 8 tests
     ├── test_scholarship_analysis_agent.py # 12 tests
     ├── test_narrative_selection_agent.py  # 11 tests

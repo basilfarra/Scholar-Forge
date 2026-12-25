@@ -8,4 +8,4 @@ beautifulsoup4>=4.12
 pytest>=8.0
 
 # Verified on Python 3.11 and 3.13 with anthropic 2.25.0, pydantic 2.14.4,
-# httpx 0.29.0, beautifulsoup4 4.15.0 and pytest 9.2.0: 56 tests passing.
+# httpx 0.29.0, beautifulsoup4 4.15.0 and pytest 9.2.0: 58 tests passing.
