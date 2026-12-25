@@ -42,6 +42,13 @@ class DocumentType(str, Enum):
     RESEARCH_PROPOSAL  = "research_proposal"
     ACADEMIC_EMAIL      = "academic_email"
 
+class EvidenceStatus(str, Enum):
+    QUOTE_FOUND     = "quote_found"      # the quoted words are in the CV
+    QUOTE_NOT_FOUND = "quote_not_found"  # the quoted words are not in the CV
+    NO_QUOTE        = "no_quote"         # evidence without a quotation: cannot be checked
+    REPORTED_GAP    = "reported_gap"     # the agent looked and reported no evidence
+    NOT_REPORTED    = "not_reported"     # the agent never mentioned the criterion
+
 
 # ─── ApplicantProfile nested models ────────────────────────────────────────────
 
@@ -222,6 +229,15 @@ class RubricAlignment(BaseModel):
     """A single evaluation criterion paired with the profile evidence that supports it."""
     criterion: str          # matches (or closely paraphrases) an EvaluationCriterion.criterion
     evidence: str           # self-contained text — never a structural index into the profile
+    source_quote: Optional[str] = None
+    # words copied from the CV; checked by evidence_check.py, never trusted as given
+    model_config = {"extra": "forbid"}
+
+
+class UnsupportedCriterion(BaseModel):
+    """A criterion the agent examined and found no evidence for."""
+    criterion: str
+    reason: str
     model_config = {"extra": "forbid"}
 
 
@@ -257,6 +273,10 @@ class NarrativePlan(BaseModel):
     # Why dominant_frame won over the alternatives, given this rubric
 
     rubric_alignment: list[RubricAlignment] = Field(default_factory=list)
+
+    unsupported_criteria: list[UnsupportedCriterion] = Field(default_factory=list)
+    # Criteria with no evidence, stated openly instead of filled or left out
+
     rejected_elements: list[RejectedElement] = Field(default_factory=list)
 
     document_guidance: list[DocumentGuidance] = Field(default_factory=list)
@@ -270,3 +290,24 @@ class NarrativePlan(BaseModel):
                 "NarrativePlan must contain at least one rubric_alignment entry."
             )
         return self
+
+
+# ─── Evidence check ────────────────────────────────────────────────────────────
+
+class EvidenceCheck(BaseModel):
+    """One criterion and what the evidence check found for it."""
+    criterion: str
+    status: EvidenceStatus
+    claim: Optional[str]        = None   # the evidence text written by the agent
+    source_quote: Optional[str] = None
+    reason: Optional[str]       = None   # the agent's reason, for REPORTED_GAP
+    model_config = {"extra": "forbid"}
+
+
+class EvidenceReport(BaseModel):
+    """
+    Output of check_evidence().
+    Written for a person to read: it reports, it does not approve or block.
+    """
+    checks: list[EvidenceCheck] = Field(default_factory=list)
+    model_config = {"extra": "forbid"}
