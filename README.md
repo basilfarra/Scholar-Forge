@@ -15,7 +15,7 @@
   <img src="https://img.shields.io/badge/python-3.11+-blue?logo=python&logoColor=white" />
   <img src="https://img.shields.io/badge/LLM-Anthropic%20Claude-blueviolet" />
   <img src="https://img.shields.io/badge/agents-3%20of%2010%20implemented-orange" />
-  <img src="https://img.shields.io/badge/tests-56%20passing-brightgreen" />
+  <a href="https://github.com/basilfarra/Scholar-Forge/actions/workflows/tests.yml"><img src="https://github.com/basilfarra/Scholar-Forge/actions/workflows/tests.yml/badge.svg" alt="tests" /></a>
   <img src="https://img.shields.io/badge/license-MIT-green" />
   <img src="https://img.shields.io/badge/status-active%20development-yellow" />
 </p>
@@ -58,7 +58,7 @@ ScholarForge is in active development. The input side of the pipeline (the first
 | Pipeline hand-offs | The real agents chained with only the API client mocked: Profile Ingestion and Scholarship Analysis outputs feed Narrative Selection through typed contracts, and its plan feeds the evidence check | ✅ 3 integration tests |
 | Agents 4–10, orchestrator, API, frontend, multi-provider routing | See the design below | 📋 Planned |
 
-All 21 schemas reject unexpected fields (`extra="forbid"`), so malformed model output fails loudly instead of passing silently. The 56 tests mock the Anthropic API and need no key. A first live end-to-end run of the three agents is the next milestone.
+All 21 schemas reject unexpected fields (`extra="forbid"`), so malformed model output fails loudly instead of passing silently. The 56 tests mock the Anthropic API, need no key and run automatically on every change. A first live end-to-end run of the three agents is the next milestone.
 
 ---
 
@@ -269,6 +269,7 @@ Scholar-Forge/
 ├── LICENSE
 ├── requirements.txt
 ├── CLAUDE.md                              # Project context for Claude Code sessions
+├── .github/workflows/tests.yml            # Runs the tests on every change
 ├── examples/
 │   └── evidence_check_demo.py             # Fictional CV, no API key needed
 ├── src/

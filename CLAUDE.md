@@ -37,6 +37,7 @@ tests/                            # one file per agent, mocked with unittest.moc
                                   # plus test_evidence_check.py and
                                   # test_pipeline_integration.py (real chain, API mocked)
 requirements.txt                  # runtime + test dependencies
+.github/workflows/tests.yml       # runs the tests on every push to main and every pull request
 ```
 
 ## Status
