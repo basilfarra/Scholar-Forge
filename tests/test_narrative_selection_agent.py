@@ -5,13 +5,13 @@ Run: python -m pytest tests/test_narrative_selection_agent.py -v
 import pytest
 from unittest.mock import MagicMock, patch
 from src.agents.narrative_selection_agent import (
-    NarrativeSelectionAgent, ExtractionError
+    EXTRACTION_TOOL, NarrativeSelectionAgent, ExtractionError
 )
 from src.agents.profile_ingestion_agent import ProfileIngestionAgent
 from src.agents.scholarship_analysis_agent import ScholarshipAnalysisAgent
 from src.pipeline.schemas import (
     AcademicRecord, ApplicantProfile, EvaluationCriterion, NarrativePlan,
-    ScholarshipRubric,
+    RubricAlignment, ScholarshipRubric, UnsupportedCriterion,
 )
 
 SAMPLE_PROFILE = ApplicantProfile(
@@ -110,6 +110,32 @@ class TestPlanParsing:
         with pytest.raises(ExtractionError):
             self.agent._build_plan(bad)
 
+    def test_quotes_and_gaps_are_kept(self):
+        plan = self.agent._build_plan({
+            **MOCK_EXTRACTION,
+            "rubric_alignment": [{
+                "criterion": "Academic excellence",
+                "evidence": "3.9 GPA on a 4.0 scale in Computer Science.",
+                "source_quote": "GPA: 3.9 / 4.0",
+            }],
+            "unsupported_criteria": [{
+                "criterion": "Research potential",
+                "reason": "The profile lists no research activity.",
+            }],
+        })
+        assert plan.rubric_alignment[0].source_quote == "GPA: 3.9 / 4.0"
+        assert plan.unsupported_criteria[0].criterion == "Research potential"
+
+    def test_tool_schema_and_models_have_the_same_fields(self):
+        """A field added to one side only would be rejected or never requested."""
+        properties = EXTRACTION_TOOL["input_schema"]["properties"]
+        for tool_fields, model in [
+            (properties, NarrativePlan),
+            (properties["rubric_alignment"]["items"]["properties"], RubricAlignment),
+            (properties["unsupported_criteria"]["items"]["properties"], UnsupportedCriterion),
+        ]:
+            assert set(tool_fields) == set(model.model_fields)
+
 
 class TestMockedAPICall:
     def _make_mock_response(self, data: dict):
@@ -147,6 +173,20 @@ class TestMockedAPICall:
         agent = NarrativeSelectionAgent(api_key="fake")
         with pytest.raises(ExtractionError):
             agent.run(SAMPLE_PROFILE, SAMPLE_RUBRIC)
+
+    @pytest.mark.parametrize("cv_text", [None, "Layla Haddad. GPA: 3.9 / 4.0"])
+    @patch("src.agents.narrative_selection_agent.anthropic.Anthropic")
+    def test_cv_text_is_sent_only_when_given(self, mock_cls, cv_text):
+        mock_client = MagicMock()
+        mock_cls.return_value = mock_client
+        mock_client.messages.create.return_value = self._make_mock_response(MOCK_EXTRACTION)
+
+        NarrativeSelectionAgent(api_key="fake").run(SAMPLE_PROFILE, SAMPLE_RUBRIC, cv_text)
+
+        [message] = mock_client.messages.create.call_args.kwargs["messages"]
+        assert ("<cv_text>" in message["content"]) is (cv_text is not None)
+        if cv_text:
+            assert cv_text in message["content"]
 
     def test_model_matches_other_agents(self):
         assert (

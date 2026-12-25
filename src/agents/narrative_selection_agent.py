@@ -7,7 +7,7 @@ aligns with each rubric criterion, which story elements are deliberately
 excluded and why, and per-document guidance for the generation agents that
 follow.
 
-Input:  ApplicantProfile, ScholarshipRubric
+Input:  ApplicantProfile, ScholarshipRubric, CV text (optional, for quotations)
 Output: NarrativePlan — validated Pydantic model
 
 Design decisions:
@@ -17,6 +17,11 @@ Design decisions:
   achievements[1]) — indices proved fragile in practice; see CLAUDE.md.
 - rejected_elements is not an afterthought: the "honest narrative" principle
   requires the agent to log what it excluded and why, not just what it kept.
+- unsupported_criteria gives the model a correct way to say "no evidence".
+  Asking for evidence on every criterion, with nowhere to report a gap, would
+  push it to fill the gap.
+- source_quote is requested here but verified outside the model, in
+  pipeline/evidence_check.py.
 """
 
 from __future__ import annotations
@@ -43,10 +48,17 @@ Rules:
   this scholarship's rubric (e.g. "research-driven problem solver", "community-rooted
   leader"). List the other frames you considered and rejected in frames_considered.
 - frame_rationale must explain, referencing the rubric, why dominant_frame won.
-- rubric_alignment must map each evaluation criterion (or eligibility requirement
-  worth reinforcing) to a specific, self-contained piece of evidence from the
-  profile. Write evidence as standalone text — never as an index or pointer into
-  the profile's arrays (never "work_experience[0]" or similar).
+- rubric_alignment must map each evaluation criterion the profile supports (or
+  eligibility requirement worth reinforcing) to a specific, self-contained piece of
+  evidence from the profile. Copy the criterion name exactly as the rubric writes
+  it. Write evidence as standalone text — never as an index or pointer into the
+  profile's arrays (never "work_experience[0]" or similar).
+- unsupported_criteria must list every other evaluation criterion, with a short
+  reason. "No evidence" is a correct answer: never stretch a fact to fill a
+  criterion, and never leave a criterion out of both lists.
+- source_quote: when <cv_text> is provided, copy the words that support each piece
+  of evidence exactly as they appear there, as one continuous passage — no
+  paraphrase, no correction, no "...". Without <cv_text>, leave source_quote out.
 - rejected_elements must name real elements from the profile that do NOT serve
   this application, with a concrete reason each was excluded. Do not skip this —
   a narrative that uses everything is not a narrative, it is a list. Every
@@ -102,6 +114,21 @@ EXTRACTION_TOOL: dict[str, Any] = {
                     "properties": {
                         "criterion": {"type": "string"},
                         "evidence":  {"type": "string"},
+                        "source_quote": {
+                            "type": "string",
+                            "description": "Exact words copied from <cv_text>.",
+                        },
+                    },
+                },
+            },
+            "unsupported_criteria": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "required": ["criterion", "reason"],
+                    "properties": {
+                        "criterion": {"type": "string"},
+                        "reason":    {"type": "string"},
                     },
                 },
             },
@@ -136,12 +163,13 @@ class NarrativeSelectionAgent(BaseAgent):
     Agent 3 of the ScholarForge pipeline.
 
     Accepts a validated ApplicantProfile and ScholarshipRubric.
-    Returns a NarrativePlan: chosen frame, rubric-aligned evidence, rejected
-    elements, and per-document guidance for the generation agents.
+    Returns a NarrativePlan: chosen frame, rubric-aligned evidence, criteria
+    without evidence, rejected elements, and per-document guidance for the
+    generation agents.
 
     Usage:
         agent = NarrativeSelectionAgent(api_key="sk-ant-...")
-        plan = agent.execute(profile, rubric)
+        plan = agent.execute(profile, rubric, cv_text)
     """
 
     AGENT_NAME    = "NarrativeSelectionAgent"
@@ -165,13 +193,20 @@ class NarrativeSelectionAgent(BaseAgent):
 
     # ── Public interface ──────────────────────────────────────────────────────
 
-    def run(self, profile: ApplicantProfile, rubric: ScholarshipRubric) -> NarrativePlan:
+    def run(
+        self,
+        profile: ApplicantProfile,
+        rubric: ScholarshipRubric,
+        cv_text: Optional[str] = None,
+    ) -> NarrativePlan:
         """
         Select a narrative strategy for `profile` against `rubric`.
 
         Args:
             profile: Validated ApplicantProfile (output of ProfileIngestionAgent).
             rubric:  Validated ScholarshipRubric (output of ScholarshipAnalysisAgent).
+            cv_text: The CV the profile was extracted from. When given, the model is
+                     asked to quote it, and check_evidence() can verify the quotes.
 
         Returns:
             NarrativePlan: Validated structured narrative strategy.
@@ -181,12 +216,13 @@ class NarrativeSelectionAgent(BaseAgent):
             f"| scholarship={rubric.scholarship_name!r} | model={self.model}"
         )
 
-        raw  = self._call_llm(profile, rubric)
+        raw  = self._call_llm(profile, rubric, cv_text)
         plan = self._build_plan(raw)
 
         self.logger.info(
             f"Selection complete | frame={plan.dominant_frame!r} "
             f"| alignment={len(plan.rubric_alignment)} "
+            f"| unsupported={len(plan.unsupported_criteria)} "
             f"| rejected={len(plan.rejected_elements)} "
             f"| documents={len(plan.document_guidance)}"
         )
@@ -199,10 +235,12 @@ class NarrativeSelectionAgent(BaseAgent):
         self,
         profile: ApplicantProfile,
         rubric: ScholarshipRubric,
+        cv_text: Optional[str] = None,
     ) -> dict[str, Any]:
-        """Send profile + rubric to the LLM and return the extracted dict."""
+        """Send profile + rubric (+ CV text) to the LLM and return the extracted dict."""
         profile_json = profile.model_dump_json(indent=2, exclude_none=True)
         rubric_json  = rubric.model_dump_json(indent=2, exclude_none=True)
+        cv_block     = f"\n\n<cv_text>\n{cv_text}\n</cv_text>" if cv_text else ""
 
         response = self._client.messages.create(
             model=self.model,
@@ -218,6 +256,7 @@ class NarrativeSelectionAgent(BaseAgent):
                         "scholarship:\n\n"
                         f"<applicant_profile>\n{profile_json}\n</applicant_profile>\n\n"
                         f"<scholarship_rubric>\n{rubric_json}\n</scholarship_rubric>"
+                        f"{cv_block}"
                     ),
                 }
             ],
