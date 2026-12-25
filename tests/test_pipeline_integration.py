@@ -19,7 +19,10 @@ from unittest.mock import MagicMock, patch
 from src.agents.profile_ingestion_agent import ProfileIngestionAgent, ExtractionError
 from src.agents.scholarship_analysis_agent import ScholarshipAnalysisAgent
 from src.agents.narrative_selection_agent import NarrativeSelectionAgent
-from src.pipeline.schemas import ApplicantProfile, ScholarshipRubric, NarrativePlan
+from src.pipeline.evidence_check import check_evidence
+from src.pipeline.schemas import (
+    ApplicantProfile, EvidenceStatus, ScholarshipRubric, NarrativePlan,
+)
 
 SAMPLE_CV = """
 Layla Haddad
@@ -239,3 +242,32 @@ class TestPipelineIntegration:
 
         with pytest.raises(ExtractionError):
             profile_agent.run(SAMPLE_CV)
+
+    @patch("src.agents.narrative_selection_agent.anthropic.Anthropic")
+    def test_plan_is_checked_against_the_cv_and_the_rubric(self, mock_narrative_cls):
+        """
+        The plan returned by the real Agent 3 goes straight into the evidence
+        check: one quotation is in the CV, the other is not.
+        """
+        research, academic = NARRATIVE_EXTRACTION["rubric_alignment"]
+        extraction = {
+            **NARRATIVE_EXTRACTION,
+            "rubric_alignment": [
+                {**research, "source_quote": "Led a national NLP programme"},
+                {**academic, "source_quote": "GPA: 3.9 / 4.0"},
+            ],
+        }
+        mock_narrative_client = MagicMock()
+        mock_narrative_cls.return_value = mock_narrative_client
+        mock_narrative_client.messages.create.return_value = _make_mock_response(extraction)
+
+        rubric = ScholarshipRubric(**RUBRIC_EXTRACTION)
+        plan = NarrativeSelectionAgent(api_key="fake").run(
+            ApplicantProfile(**PROFILE_EXTRACTION), rubric, SAMPLE_CV
+        )
+        report = check_evidence(plan, rubric, SAMPLE_CV)
+
+        assert [c.status for c in report.checks] == [
+            EvidenceStatus.QUOTE_NOT_FOUND,
+            EvidenceStatus.QUOTE_FOUND,
+        ]
